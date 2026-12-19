@@ -188,6 +188,32 @@ named Docker volumes. Back up the PostgreSQL data regularly and keep a protected
 backup of the encryption key. Do not use the local setup script or development
 wallet mnemonic for production.
 
+### Automatic deployment from GitHub
+
+The `main` branch workflow runs tests, the dependency security audit, and image
+builds before deploying over SSH. Configure these values under GitHub
+**Settings → Environments → production**:
+
+- Secrets: `PROD_HOST` (server IP or hostname), `PROD_USER` (a dedicated
+  deployment account), `PROD_SSH_KEY` (its private SSH key),
+  `PROD_KNOWN_HOSTS` (the server's verified SSH host-key entry).
+- Environment variable: `PROD_PATH` (absolute path to the checked-out
+  repository, such as `/home/deploy/Win_Exchange`).
+
+Install the matching public key in the deployment account's
+`~/.ssh/authorized_keys`. The account needs Docker Compose access and permission
+to update the repository. For a private repository, configure a separate
+read-only GitHub deploy key on the server so `git pull --ff-only origin main`
+can authenticate. Keep the server's production `.env` outside version control.
+Verify the server's SSH host-key fingerprint out of band before saving its
+`known_hosts` entry in GitHub; do not disable SSH host-key checking.
+
+Each successful push to `main` deploys after the required checks pass. A failed
+test, audit, build, SSH connection, or Compose health check stops deployment.
+Because Docker access grants powerful control over the server, protect the
+production environment and restrict who can change workflow files or approve
+deployments.
+
 ## 🔧 Development
 
 ### Available Scripts
