@@ -13,15 +13,11 @@ const crypto = require('crypto');
 class AuthService {
   static async register({ email, phone, first_name, last_name, password, invite_code }) {
     try {
-      // Reserve invite code first (this locks it atomically to prevent race conditions)
       if (!invite_code) {
         throw new Error('An invite code is required to register');
       }
 
-      // Reserve the code immediately - this increments usage and locks the row
-      await InviteCode.reserve(invite_code);
-
-      // Check if user already exists
+      // Check if user already exists before reserving an invite code
       const existingUser = await User.findByEmail(email);
       if (existingUser) {
         // If user exists and has OAuth provider, they should login instead
@@ -65,6 +61,9 @@ class AuthService {
           requiresVerification: true
         };
       }
+
+      // Reserve the code only after pre-checks pass so failed attempts don't burn codes
+      await InviteCode.reserve(invite_code);
 
       // Create pending user with invite code
       const pendingUser = await PendingUser.create({ email, phone, first_name, last_name, password, invite_code });

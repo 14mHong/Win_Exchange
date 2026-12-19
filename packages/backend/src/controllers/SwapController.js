@@ -259,6 +259,8 @@ class SwapController {
    * Create limit order (executes when CoinGecko price reaches target)
    */
   static async createLimitOrder(req, res) {
+    const client = await require('../config/database').pool.connect();
+
     try {
       const schema = Joi.object({
         fromToken: Joi.string().uppercase().required(),
@@ -276,17 +278,43 @@ class SwapController {
         });
       }
 
+      if (value.fromToken === value.toToken) {
+        return res.status(400).json({
+          success: false,
+          error: 'Cannot create a limit order between identical tokens'
+        });
+      }
+
       const userId = req.user.id;
 
-      // Check if user has sufficient balance
-      const balanceQuery = await query(
-        'SELECT balance FROM wallets WHERE user_id = $1 AND currency = $2',
+      await client.query('BEGIN');
+
+      // Lock wallet row and check if user has sufficient balance
+      const balanceQuery = await client.query(
+        'SELECT balance FROM wallets WHERE user_id = $1 AND currency = $2 FOR UPDATE',
         [userId, value.fromToken]
       );
 
       const balance = parseFloat(balanceQuery.rows[0]?.balance || 0);
 
       if (balance < value.fromAmount) {
+        await client.query('ROLLBACK');
+        return res.status(400).json({
+          success: false,
+          error: `Insufficient ${value.fromToken} balance`
+        });
+      }
+
+      // Lock the funds first (guarded by balance >= $1)
+      const lockResult = await client.query(
+        `UPDATE wallets
+         SET balance = balance - $1, locked_balance = locked_balance + $1, updated_at = CURRENT_TIMESTAMP
+         WHERE user_id = $2 AND currency = $3 AND balance >= $1`,
+        [value.fromAmount, userId, value.fromToken]
+      );
+
+      if (lockResult.rowCount === 0) {
+        await client.query('ROLLBACK');
         return res.status(400).json({
           success: false,
           error: `Insufficient ${value.fromToken} balance`
@@ -295,20 +323,14 @@ class SwapController {
 
       // Create limit order
       const orderId = uuidv4();
-      await query(
+      await client.query(
         `INSERT INTO limit_orders (
           id, user_id, from_token, to_token, from_amount, target_price, status
         ) VALUES ($1, $2, $3, $4, $5, $6, $7)`,
         [orderId, userId, value.fromToken, value.toToken, value.fromAmount, value.targetPrice, 'open']
       );
 
-      // Lock the funds
-      await query(
-        `UPDATE wallets
-         SET balance = balance - $1, locked_balance = locked_balance + $1, updated_at = CURRENT_TIMESTAMP
-         WHERE user_id = $2 AND currency = $3`,
-        [value.fromAmount, userId, value.fromToken]
-      );
+      await client.query('COMMIT');
 
       res.json({
         success: true,
@@ -324,11 +346,14 @@ class SwapController {
         }
       });
     } catch (error) {
+      await client.query('ROLLBACK').catch(() => {});
       console.error('Create limit order error:', error);
       res.status(500).json({
         success: false,
         error: error.message || 'Failed to create limit order'
       });
+    } finally {
+      client.release();
     }
   }
 

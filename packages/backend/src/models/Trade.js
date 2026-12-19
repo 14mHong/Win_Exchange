@@ -26,9 +26,11 @@ class Trade {
     price,
     quantity,
     buyer_fee = 0,
-    seller_fee = 0
+    seller_fee = 0,
+    client = null
   }) {
     const id = uuidv4();
+    const execQuery = client ? client.query.bind(client) : query;
     
     const queryText = `
       INSERT INTO trades (
@@ -39,7 +41,7 @@ class Trade {
       RETURNING *
     `;
     
-    const result = await query(queryText, [
+    const result = await execQuery(queryText, [
       id, buy_order_id, sell_order_id, trading_pair_id,
       price, quantity, buyer_fee, seller_fee
     ]);

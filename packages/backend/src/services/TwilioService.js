@@ -1,20 +1,29 @@
 const twilio = require('twilio');
 const logger = require('../config/logger');
 
+const isConfiguredValue = value =>
+  typeof value === 'string' &&
+  value.trim().length > 0 &&
+  !/^(replace_with_|change_me)/i.test(value.trim());
+
 class TwilioService {
   constructor() {
     this.accountSid = process.env.TWILIO_ACCOUNT_SID;
     this.authToken = process.env.TWILIO_AUTH_TOKEN;
     this.phoneNumber = process.env.TWILIO_PHONE_NUMBER;
 
-    // Only initialize Twilio client if credentials are provided
-    if (this.accountSid && this.authToken && this.phoneNumber) {
+    const hasValidCredentials =
+      /^AC[0-9a-f]{32}$/i.test(this.accountSid || '') &&
+      isConfiguredValue(this.authToken) &&
+      isConfiguredValue(this.phoneNumber);
+
+    if (hasValidCredentials) {
       this.client = twilio(this.accountSid, this.authToken);
       this.enabled = true;
       logger.info('Twilio service initialized successfully');
     } else {
       this.enabled = false;
-      logger.warn('Twilio credentials not configured. Phone verification will be disabled.');
+      logger.warn('Valid Twilio credentials not configured. Phone verification will be disabled.');
     }
   }
 

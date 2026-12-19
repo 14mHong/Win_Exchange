@@ -4,27 +4,37 @@ const redis = require('../config/redis');
 
 class EthereumService {
   constructor() {
-    // Use public Ethereum RPC endpoints (or configure your own)
-    this.provider = new ethers.JsonRpcProvider(
-      process.env.ETHEREUM_RPC_URL || 'https://eth.llamarpc.com'
-    );
+    this.provider = process.env.ETHEREUM_RPC_URL
+      ? new ethers.JsonRpcProvider(process.env.ETHEREUM_RPC_URL)
+      : null;
 
     // Payment configuration
-    this.PAYMENT_ADDRESS = process.env.ETH_PAYMENT_ADDRESS || '0x742d35Cc6634C0532925a3b844Bc9e7595f0bEb';
-    this.INVITE_CODE_PRICE_ETH = process.env.INVITE_CODE_PRICE_ETH || '0.001'; // 0.001 ETH
-    this.MIN_CONFIRMATIONS = parseInt(process.env.ETH_MIN_CONFIRMATIONS || '3');
+    this.PAYMENT_ADDRESS = process.env.ETH_PAYMENT_ADDRESS || '';
+    this.INVITE_CODE_PRICE_ETH = process.env.INVITE_CODE_PRICE_ETH || '0.001';
+    this.MIN_CONFIRMATIONS = parseInt(process.env.ETH_MIN_CONFIRMATIONS || '3', 10);
   }
 
   /**
    * Verify an Ethereum transaction for invite code purchase
    * @param {string} txHash - Transaction hash
    * @param {string} userEmail - User's email for tracking
+   * @param {Object} [options]
+   * @param {boolean} [options.markAsUsed=true] - Whether to mark the transaction as used in Redis
    * @returns {Promise<{success: boolean, error?: string, code?: string}>}
    */
-  async verifyPaymentTransaction(txHash, userEmail) {
+  async verifyPaymentTransaction(txHash, userEmail, { markAsUsed = true } = {}) {
     try {
+      if (!this.provider) {
+        throw new Error('ETHEREUM_RPC_URL is not configured');
+      }
+      if (!this.PAYMENT_ADDRESS) {
+        throw new Error('ETH_PAYMENT_ADDRESS is not configured');
+      }
+
+      const normalizedTxHash = txHash.toLowerCase();
+
       // Check if transaction has already been used
-      const usedTx = await redis.get(`eth_tx_used:${txHash}`);
+      const usedTx = await redis.get(`eth_tx_used:${normalizedTxHash}`);
       if (usedTx) {
         return {
           success: false,
@@ -33,8 +43,8 @@ class EthereumService {
       }
 
       // Get transaction details
-      logger.info('Fetching transaction details', { txHash });
-      const tx = await this.provider.getTransaction(txHash);
+      logger.info('Fetching transaction details', { txHash: normalizedTxHash });
+      const tx = await this.provider.getTransaction(normalizedTxHash);
 
       if (!tx) {
         return {
@@ -44,7 +54,7 @@ class EthereumService {
       }
 
       // Get transaction receipt to check confirmations
-      const receipt = await this.provider.getTransactionReceipt(txHash);
+      const receipt = await this.provider.getTransactionReceipt(normalizedTxHash);
 
       if (!receipt) {
         return {
@@ -66,7 +76,7 @@ class EthereumService {
       const confirmations = currentBlock - receipt.blockNumber;
 
       logger.info('Transaction confirmations', {
-        txHash,
+        txHash: normalizedTxHash,
         confirmations,
         required: this.MIN_CONFIRMATIONS
       });
@@ -80,7 +90,14 @@ class EthereumService {
         };
       }
 
-      // Verify recipient address
+      // Verify recipient address (tx.to can be null for contract creation transactions)
+      if (!tx.to) {
+        return {
+          success: false,
+          error: 'Transaction has no recipient address'
+        };
+      }
+
       const recipientAddress = tx.to.toLowerCase();
       const expectedAddress = this.PAYMENT_ADDRESS.toLowerCase();
 
@@ -122,12 +139,14 @@ class EthereumService {
         };
       }
 
-      // Mark transaction as used (store for 90 days)
-      await redis.setex(`eth_tx_used:${txHash}`, 90 * 24 * 60 * 60, JSON.stringify({
-        email: userEmail,
-        timestamp: Date.now(),
-        amount: paidAmount
-      }));
+      // Mark transaction as used only when actually redeeming (not during status checks)
+      if (markAsUsed) {
+        await redis.setex(`eth_tx_used:${normalizedTxHash}`, 90 * 24 * 60 * 60, JSON.stringify({
+          email: userEmail,
+          timestamp: Date.now(),
+          amount: paidAmount
+        }));
+      }
 
       logger.info('Payment verified successfully', {
         txHash,

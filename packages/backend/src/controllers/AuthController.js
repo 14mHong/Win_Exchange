@@ -522,7 +522,7 @@ class AuthController {
       await redis.setex(`oauth_nonce:${nonce}`, 600, JSON.stringify({ created: Date.now() }));
 
       // Backend OAuth callback URL (where Google redirects after auth)
-      const backendUrl = process.env.BACKEND_URL || 'https://win-exchange-bdmv.onrender.com';
+      const backendUrl = process.env.BACKEND_URL || 'http://localhost:3000';
       const redirectUri = `${backendUrl}/api/auth/oauth/google/callback`;
 
       const authUrl = `https://accounts.google.com/o/oauth2/v2/auth?` +
@@ -606,7 +606,7 @@ class AuthController {
       const querystring = require('querystring');
 
       // Must match the redirect_uri used in initiateOAuth
-      const backendUrl = process.env.BACKEND_URL || 'https://win-exchange-bdmv.onrender.com';
+      const backendUrl = process.env.BACKEND_URL || 'http://localhost:3000';
       const redirectUri = `${backendUrl}/api/auth/oauth/google/callback`;
 
       const tokenParams = querystring.stringify({
@@ -677,7 +677,7 @@ class AuthController {
       if (!user) {
         // Validate invite code for new users
         if (!invite_code) {
-          const frontendUrl = process.env.FRONTEND_URL || 'https://win-exchange-frontend.onrender.com';
+          const frontendUrl = process.env.FRONTEND_URL || 'http://localhost:5173';
           const errorUrl = `${frontendUrl}/register?error=${encodeURIComponent('An invite code is required to register')}`;
           return req.method === 'GET' ? res.redirect(errorUrl) : res.status(400).json({
             success: false,
@@ -688,7 +688,7 @@ class AuthController {
         const InviteCode = require('../models/InviteCode');
         const isValidCode = await InviteCode.isValid(invite_code);
         if (!isValidCode) {
-          const frontendUrl = process.env.FRONTEND_URL || 'https://win-exchange-frontend.onrender.com';
+          const frontendUrl = process.env.FRONTEND_URL || 'http://localhost:5173';
           const errorUrl = `${frontendUrl}/register?error=${encodeURIComponent('Invalid or expired invite code')}`;
           return req.method === 'GET' ? res.redirect(errorUrl) : res.status(400).json({
             success: false,
@@ -738,7 +738,7 @@ class AuthController {
 
       // If this is a GET request (from Google redirect), redirect to frontend with token
       if (req.method === 'GET') {
-        const frontendUrl = process.env.FRONTEND_URL || 'https://win-exchange-frontend.onrender.com';
+        const frontendUrl = process.env.FRONTEND_URL || 'http://localhost:5173';
         const redirectUrl = `${frontendUrl}/auth/oauth-success?token=${encodeURIComponent(token)}&provider=${provider}`;
         return res.redirect(redirectUrl);
       }
@@ -757,7 +757,7 @@ class AuthController {
 
       // If this is a GET request (from Google), redirect to frontend with error
       if (req.method === 'GET') {
-        const frontendUrl = process.env.FRONTEND_URL || 'https://win-exchange-frontend.onrender.com';
+        const frontendUrl = process.env.FRONTEND_URL || 'http://localhost:5173';
         const errorMsg = encodeURIComponent(error.message || 'Failed to handle OAuth callback');
         return res.redirect(`${frontendUrl}/login?error=${errorMsg}`);
       }

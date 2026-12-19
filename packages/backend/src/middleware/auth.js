@@ -238,14 +238,11 @@ const authenticateAPIKey = async (req, res, next) => {
       });
     }
 
-    // TODO: Implement API key validation logic
-    // This would involve:
-    // 1. Finding the API key in database
-    // 2. Verifying the signature
-    // 3. Checking permissions
-    // 4. Rate limiting
-
-    next();
+    // API key validation is not yet implemented; fail closed instead of allowing unauthenticated access.
+    return res.status(501).json({
+      success: false,
+      error: 'API key authentication is not implemented'
+    });
   } catch (error) {
     logger.error('API key authentication error:', error);
     return res.status(401).json({ 

@@ -1,16 +1,31 @@
-const sgMail = require('@sendgrid/mail');
+const nodemailer = require('nodemailer');
 const logger = require('../config/logger');
 
 class EmailService {
   constructor() {
-    // Use SendGrid Web API instead of SMTP (avoids port blocking issues)
-    const apiKey = process.env.SENDGRID_API_KEY;
-    if (apiKey) {
-      sgMail.setApiKey(apiKey);
-      logger.info('SendGrid API initialized');
-    } else {
-      logger.warn('SENDGRID_API_KEY not configured - emails will not be sent');
+    const host = process.env.SMTP_HOST;
+    if (!host) {
+      throw new Error('SMTP_HOST must be configured to send email');
     }
+
+    const port = Number(process.env.SMTP_PORT || 587);
+    if (!Number.isInteger(port) || port < 1 || port > 65535) {
+      throw new Error('SMTP_PORT must be an integer between 1 and 65535');
+    }
+
+    const user = process.env.SMTP_USER;
+    const pass = process.env.SMTP_PASS;
+    if (Boolean(user) !== Boolean(pass)) {
+      throw new Error('Both SMTP_USER and SMTP_PASS must be configured for SMTP authentication');
+    }
+
+    this.transporter = nodemailer.createTransport({
+      host,
+      port,
+      secure: process.env.SMTP_SECURE === 'true',
+      ...(user ? { auth: { user, pass } } : {})
+    });
+    logger.info('SMTP email transport initialized', { host, port });
   }
 
   static getInstance() {
@@ -22,10 +37,6 @@ class EmailService {
 
   async sendEmail({ to, subject, html, text }) {
     try {
-      if (!process.env.SENDGRID_API_KEY) {
-        throw new Error('SendGrid API key not configured');
-      }
-
       const msg = {
         to,
         from: process.env.FROM_EMAIL || 'noreply@yourexchange.com',
@@ -34,16 +45,9 @@ class EmailService {
         html
       };
 
-      const result = await sgMail.send(msg);
-      logger.info('Email sent successfully', {
-        to,
-        subject,
-        statusCode: result[0].statusCode
-      });
-      return {
-        success: true,
-        messageId: result[0].headers['x-message-id']
-      };
+      const result = await this.transporter.sendMail(msg);
+      logger.info('Email sent successfully', { to, subject, provider: 'smtp' });
+      return { success: true, messageId: result.messageId };
     } catch (error) {
       logger.error('Email sending failed', {
         to,

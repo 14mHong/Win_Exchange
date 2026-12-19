@@ -5,6 +5,7 @@ const logger = require('../config/logger');
 class LimitOrderMonitor {
   constructor() {
     this.isRunning = false;
+    this.isChecking = false;
     this.checkInterval = 30000; // Check every 30 seconds
     this.intervalId = null;
   }
@@ -46,6 +47,11 @@ class LimitOrderMonitor {
    * Check all open limit orders and execute if price reached
    */
   async checkLimitOrders() {
+    if (this.isChecking) {
+      return;
+    }
+    this.isChecking = true;
+
     try {
       // Get all open limit orders
       const result = await query(
@@ -79,9 +85,6 @@ class LimitOrderMonitor {
 
           // Check each order for this pair
           for (const order of orders) {
-            // Check if current rate meets or exceeds target rate
-            // For sell orders: current price >= target price
-            // For buy orders: current price <= target price (if we implement sell-to-buy logic)
             const targetRate = parseFloat(order.target_price);
 
             if (currentRate >= targetRate) {
@@ -96,6 +99,8 @@ class LimitOrderMonitor {
       }
     } catch (error) {
       logger.error('Error in checkLimitOrders:', error);
+    } finally {
+      this.isChecking = false;
     }
   }
 
@@ -107,6 +112,16 @@ class LimitOrderMonitor {
 
     try {
       await client.query('BEGIN');
+
+      // Lock the limit order row and verify it is still open (prevents double-execution or race with cancel)
+      const lockOrderResult = await client.query(
+        `SELECT * FROM limit_orders WHERE id = $1 FOR UPDATE`,
+        [order.id]
+      );
+      if (lockOrderResult.rows.length === 0 || lockOrderResult.rows[0].status !== 'open') {
+        await client.query('ROLLBACK');
+        return;
+      }
 
       // Calculate actual swap amounts
       const actualSwapCalc = await coinGeckoService.calculateSwap(

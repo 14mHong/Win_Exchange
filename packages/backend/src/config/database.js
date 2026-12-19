@@ -67,10 +67,27 @@ const getClient = async () => {
   return await pool.connect();
 };
 
+// Ensure database schema is initialized (idempotent)
+const ensureSchema = async () => {
+  const fs = require('fs');
+  const path = require('path');
+  const schemaPath = path.join(__dirname, '../../database/init-complete.sql');
+
+  if (!fs.existsSync(schemaPath)) {
+    logger.warn('init-complete.sql not found, skipping automatic schema initialization', { schemaPath });
+    return;
+  }
+
+  const sql = fs.readFileSync(schemaPath, 'utf8');
+  await pool.query(sql);
+  logger.info('Database schema verified/initialized');
+};
+
 module.exports = {
   pool,
   query,
   transaction,
   testConnection,
-  getClient
+  getClient,
+  ensureSchema
 };

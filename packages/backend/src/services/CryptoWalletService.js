@@ -500,7 +500,7 @@ class CryptoWalletService {
         const network = this.networks[currency];
         const root = bip32.BIP32Factory(ecc).fromSeed(seed, network);
         const child = root.derivePath(derivationPath);
-        const { address } = bitcoin.payments.p2pkh({
+        const { address } = bitcoin.payments.p2wpkh({
           pubkey: child.publicKey,
           network
         });

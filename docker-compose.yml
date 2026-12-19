@@ -2,50 +2,68 @@ services:
   postgres:
     image: postgres:15-alpine
     container_name: cex_postgres
+    restart: unless-stopped
     environment:
-      POSTGRES_DB: cex_db
-      POSTGRES_USER: cex_user
-      POSTGRES_PASSWORD: cex_password
+      POSTGRES_DB: ${POSTGRES_DB:-cex_db}
+      POSTGRES_USER: ${POSTGRES_USER:-cex_user}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-cex_password}
     ports:
-      - "5432:5432"
+      - "${POSTGRES_PORT:-5432}:5432"
     volumes:
       - postgres_data:/var/lib/postgresql/data
-      - ./packages/backend/database/init.sql:/docker-entrypoint-initdb.d/init.sql
+      - ./packages/backend/database/init-complete.sql:/docker-entrypoint-initdb.d/01-init.sql:ro
     networks:
       - cex_network
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-cex_user} -d ${POSTGRES_DB:-cex_db}"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 10s
 
   redis:
     image: redis:7-alpine
     container_name: cex_redis
+    restart: unless-stopped
     ports:
-      - "6379:6379"
+      - "${REDIS_PORT:-6379}:6379"
     volumes:
       - redis_data:/data
     networks:
       - cex_network
     command: redis-server --appendonly yes
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 5s
 
   backend:
     build:
       context: ./packages/backend
       dockerfile: Dockerfile
     container_name: cex_backend
+    restart: unless-stopped
     ports:
-      - "3000:3000"
+      - "${PORT:-3000}:3000"
     env_file:
-      - .env
+      - path: .env
+        required: false
     environment:
-      # Override specific values for Docker networking
-      DATABASE_URL: postgresql://cex_user:cex_password@postgres:5432/cex_db
+      NODE_ENV: ${NODE_ENV:-production}
+      DATABASE_URL: postgresql://${POSTGRES_USER:-cex_user}:${POSTGRES_PASSWORD:-cex_password}@postgres:5432/${POSTGRES_DB:-cex_db}
       REDIS_URL: redis://redis:6379
+      SMTP_HOST: ${SMTP_HOST:?Set SMTP_HOST in .env to your SMTP server}
+      SMTP_PORT: ${SMTP_PORT:-587}
+      SMTP_SECURE: ${SMTP_SECURE:-false}
     depends_on:
       postgres:
-        condition: service_started
+        condition: service_healthy
       redis:
-        condition: service_started
+        condition: service_healthy
     volumes:
-      - ./packages/backend:/app
-      - /app/node_modules
+      - backend_logs:/app/logs
     networks:
       - cex_network
     healthcheck:
@@ -59,22 +77,23 @@ services:
     build:
       context: ./packages/frontend
       dockerfile: Dockerfile
+      args:
+        VITE_API_URL: ${VITE_API_URL:-}
+        VITE_WS_URL: ${VITE_WS_URL:-}
     container_name: cex_frontend
+    restart: unless-stopped
     ports:
-      - "5173:80"
-    env_file:
-      - .env
+      - "${FRONTEND_PORT:-80}:80"
     depends_on:
-      - backend
-    volumes:
-      - ./packages/frontend:/app
-      - /app/node_modules
+      backend:
+        condition: service_healthy
     networks:
       - cex_network
 
 volumes:
   postgres_data:
   redis_data:
+  backend_logs:
 
 networks:
   cex_network:

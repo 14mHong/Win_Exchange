@@ -6,6 +6,14 @@
  *   node scripts/generate-invite-codes.js 10  # Generate 10 codes
  */
 
+const path = require('path');
+require('dotenv').config({ path: path.resolve(__dirname, '../../../.env') });
+
+if (!process.env.DATABASE_URL) {
+  console.error('DATABASE_URL must be set in the environment or repository-root .env file.');
+  process.exit(1);
+}
+
 const InviteCode = require('../src/models/InviteCode');
 const logger = require('../src/config/logger');
 

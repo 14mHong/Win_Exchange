@@ -6,6 +6,7 @@ const {
   requireActiveAccount,
   optionalAuth
 } = require('../middleware/auth');
+const { requireAdmin } = require('../middleware/admin');
 const rateLimit = require('express-rate-limit');
 
 const router = express.Router();
@@ -67,8 +68,8 @@ router.get('/orders/count/open', tradingLimiter, TradingController.getOpenOrders
 router.get('/trades', tradingLimiter, TradingController.getTradeHistory);
 router.get('/stats', tradingLimiter, TradingController.getUserTradingStats);
 
-// Admin routes for managing trading pairs (authenticated users can create pairs)
-router.post('/pairs', tradingLimiter, TradingController.createTradingPair);
-router.patch('/pairs/:symbol/status', tradingLimiter, TradingController.updateTradingPairStatus);
+// Admin routes for managing trading pairs
+router.post('/pairs', requireAdmin, tradingLimiter, TradingController.createTradingPair);
+router.patch('/pairs/:symbol/status', requireAdmin, tradingLimiter, TradingController.updateTradingPairStatus);
 
 module.exports = router;

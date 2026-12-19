@@ -30,7 +30,12 @@ const requiredEnvVars = [
 const optionalEnvVars = [
   'FRONTEND_URL',
   'TWILIO_ACCOUNT_SID',
-  'SENDGRID_API_KEY',
+  'SMTP_HOST',
+  'SMTP_PORT',
+  'SMTP_SECURE',
+  'SMTP_USER',
+  'SMTP_PASS',
+  'FROM_EMAIL',
   'GOOGLE_CLIENT_ID',
   'ETHEREUM_RPC_URL',
   'MASTER_SEED_MNEMONIC'

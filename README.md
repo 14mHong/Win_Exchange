@@ -44,7 +44,7 @@ A comprehensive centralized cryptocurrency exchange built with modern web techno
 ## 🛠 Technology Stack
 
 ### Backend
-- **Runtime**: Node.js 18+
+- **Runtime**: Node.js 24 LTS
 - **Framework**: Express.js
 - **Database**: PostgreSQL 15
 - **Cache**: Redis 7
@@ -103,7 +103,8 @@ CEX/
 ## 🚀 Quick Start
 
 ### Prerequisites
-- Node.js 18+
+- Node.js 24 LTS
+- Python 3.10+
 - Docker and Docker Compose
 - Git
 
@@ -115,17 +116,20 @@ cd CEX
 
 ### 2. Environment Setup
 ```bash
-# Copy environment file
-cp .env.example .env
-
-# Edit environment variables
-nano .env
+# Generate local secrets, then build and start the Docker application
+python scripts/setup_local.py
 ```
+
+The setup script creates `.env` from `.env.example` if needed, generates missing
+JWT, encryption, database, and development wallet secrets, and preserves existing
+non-placeholder values. It then runs `docker compose up --build --detach --wait`.
+The generated wallet mnemonic is for local development only; do not use it for
+funded wallets or production.
 
 ### 3. Start Development Environment
 ```bash
-# Start PostgreSQL and Redis
-docker-compose up -d postgres redis
+# Start PostgreSQL and Redis for local development
+docker compose up -d postgres redis
 
 # Install dependencies
 npm install
@@ -139,6 +143,50 @@ npm run dev
 - Frontend: http://localhost:5173
 - Backend API: http://localhost:3000
 - API Documentation: http://localhost:3000/api-docs
+
+When using Docker Compose, the frontend is served at `http://localhost` by
+default; set `FRONTEND_URL=http://localhost` so OAuth returns to the running
+frontend. For Vite development, start it with `npm run dev:frontend` and set
+`FRONTEND_URL=http://localhost:5173`.
+
+The backend sends email through the SMTP server configured in `.env`. Set
+`SMTP_HOST` to your provider's SMTP hostname and `SMTP_PORT` to its port (commonly
+587 for STARTTLS or 465 for implicit TLS); set `SMTP_SECURE=true` when using port
+465. The backend container must be able to reach that server.
+
+To send a test message through the configured SMTP server, run
+`node packages/backend/scripts/test-email.js [recipient]`.
+
+## Production Deployment
+
+Production uses a separate Compose file so the local development setup remains
+unchanged. It adds Caddy for automatic HTTPS and publishes only ports 80 and 443;
+the backend, PostgreSQL, and Redis have no host-published ports.
+
+1. Point the `A` record for `wintoken.live` to the server's public IPv4 address.
+   Add an `AAAA` record only if the server is reachable over IPv6.
+2. Copy `.env.production.example` to `.env` on the server and replace all
+   placeholders with production values. Use unique random values for the
+   database password, Redis password, and JWT secret. Keep the encryption key
+   safe and back it up securely; losing it can make encrypted data unreadable.
+3. Configure the Google OAuth authorized redirect URI as
+   `https://wintoken.live/api/auth/oauth/google/callback` if Google login is
+   enabled.
+4. Ensure the firewall permits inbound TCP 80 and 443 and that those ports are
+   not already occupied by another web server. Caddy needs public reachability
+   on both ports to obtain and renew its certificate.
+5. Start and check the deployment:
+
+   ```sh
+   docker compose -f docker-compose.prod.yml up --build -d
+   docker compose -f docker-compose.prod.yml ps
+   docker compose -f docker-compose.prod.yml logs -f caddy backend
+   ```
+
+PostgreSQL and Redis data, Caddy certificates, and backend logs are stored in
+named Docker volumes. Back up the PostgreSQL data regularly and keep a protected
+backup of the encryption key. Do not use the local setup script or development
+wallet mnemonic for production.
 
 ## 🔧 Development
 
@@ -248,7 +296,12 @@ docker-compose -f docker-compose.prod.yml up -d
 | `REDIS_URL` | Redis connection | - |
 | `JWT_SECRET` | JWT secret key | - |
 | `TWILIO_ACCOUNT_SID` | Twilio SID | - |
-| `SENDGRID_API_KEY` | SendGrid API key | - |
+| `SMTP_HOST` | SMTP server host | required |
+| `SMTP_PORT` | SMTP server port | `587` |
+| `SMTP_SECURE` | Use implicit TLS for SMTP | `false` |
+| `SMTP_USER` | SMTP authentication username, if required | - |
+| `SMTP_PASS` | SMTP authentication password, if required | - |
+| `FROM_EMAIL` | Sender email address | - |
 
 ## 📊 Monitoring
 

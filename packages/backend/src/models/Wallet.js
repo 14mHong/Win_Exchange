@@ -65,7 +65,9 @@ class Wallet {
     return result.rows;
   }
 
-  async updateBalance(amount, type = 'available') {
+  async updateBalance(amount, type = 'available', client = null) {
+    const execQuery = client ? client.query.bind(client) : query;
+
     if (type === 'available') {
       const queryText = `
         UPDATE wallets 
@@ -74,7 +76,7 @@ class Wallet {
         RETURNING *
       `;
       
-      const result = await query(queryText, [amount, this.id]);
+      const result = await execQuery(queryText, [amount, this.id]);
       
       if (result.rows.length === 0) {
         throw new Error('Insufficient balance');
@@ -91,7 +93,7 @@ class Wallet {
         RETURNING *
       `;
       
-      const result = await query(queryText, [amount, this.id]);
+      const result = await execQuery(queryText, [amount, this.id]);
       
       if (result.rows.length === 0) {
         throw new Error('Insufficient locked balance');
@@ -104,11 +106,12 @@ class Wallet {
     return this;
   }
 
-  async lockBalance(amount) {
+  async lockBalance(amount, client = null) {
     if (amount <= 0) {
       throw new Error('Amount must be positive');
     }
 
+    const execQuery = client ? client.query.bind(client) : query;
     const queryText = `
       UPDATE wallets 
       SET 
@@ -119,7 +122,7 @@ class Wallet {
       RETURNING *
     `;
     
-    const result = await query(queryText, [amount, this.id]);
+    const result = await execQuery(queryText, [amount, this.id]);
     
     if (result.rows.length === 0) {
       throw new Error('Insufficient balance to lock');
@@ -132,11 +135,12 @@ class Wallet {
     return this;
   }
 
-  async unlockBalance(amount) {
+  async unlockBalance(amount, client = null) {
     if (amount <= 0) {
       throw new Error('Amount must be positive');
     }
 
+    const execQuery = client ? client.query.bind(client) : query;
     const queryText = `
       UPDATE wallets 
       SET 
@@ -147,7 +151,7 @@ class Wallet {
       RETURNING *
     `;
     
-    const result = await query(queryText, [amount, this.id]);
+    const result = await execQuery(queryText, [amount, this.id]);
     
     if (result.rows.length === 0) {
       throw new Error('Insufficient locked balance to unlock');
@@ -160,11 +164,12 @@ class Wallet {
     return this;
   }
 
-  async releaseLockedBalance(amount) {
+  async releaseLockedBalance(amount, client = null) {
     if (amount <= 0) {
       throw new Error('Amount must be positive');
     }
 
+    const execQuery = client ? client.query.bind(client) : query;
     const queryText = `
       UPDATE wallets 
       SET 
@@ -174,7 +179,7 @@ class Wallet {
       RETURNING *
     `;
     
-    const result = await query(queryText, [amount, this.id]);
+    const result = await execQuery(queryText, [amount, this.id]);
     
     if (result.rows.length === 0) {
       throw new Error('Insufficient locked balance to release');

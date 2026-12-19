@@ -2,21 +2,31 @@
 require('dotenv').config({ path: require('path').join(__dirname, '../../../.env') });
 const nodemailer = require('nodemailer');
 
-// Test email configuration
+// Test SMTP configuration
 async function testEmail() {
-  console.log('🔍 Testing SendGrid Email Configuration...\n');
+  const smtpHost = process.env.SMTP_HOST;
+  const smtpPort = Number(process.env.SMTP_PORT || 587);
+  const smtpUser = process.env.SMTP_USER;
+  const smtpPass = process.env.SMTP_PASS;
+
+  console.log('🔍 Testing SMTP Email Configuration...\n');
 
   // Display current configuration
   console.log('Configuration:');
-  console.log('- SMTP Host:', process.env.SMTP_HOST || 'smtp.sendgrid.net');
-  console.log('- SMTP User:', process.env.SMTP_USER || 'apikey');
-  console.log('- SendGrid API Key:', process.env.SENDGRID_API_KEY ? '***' + process.env.SENDGRID_API_KEY.slice(-4) : 'NOT SET');
+  console.log('- SMTP Host:', smtpHost || 'NOT SET');
+  console.log('- SMTP Port:', smtpPort);
+  console.log('- SMTP User:', smtpUser || 'not required');
   console.log('- From Email:', process.env.FROM_EMAIL || 'NOT SET');
   console.log('');
 
   // Check if required vars are set
-  if (!process.env.SENDGRID_API_KEY) {
-    console.error('❌ SENDGRID_API_KEY is not set in .env file');
+  if (!smtpHost) {
+    console.error('❌ SMTP_HOST is not set in .env file');
+    process.exit(1);
+  }
+
+  if (!Number.isInteger(smtpPort) || smtpPort < 1 || smtpPort > 65535) {
+    console.error('❌ SMTP_PORT must be an integer between 1 and 65535');
     process.exit(1);
   }
 
@@ -25,15 +35,17 @@ async function testEmail() {
     process.exit(1);
   }
 
+  if (Boolean(smtpUser) !== Boolean(smtpPass)) {
+    console.error('❌ Both SMTP_USER and SMTP_PASS must be configured for SMTP authentication');
+    process.exit(1);
+  }
+
   // Create transporter
   const transporter = nodemailer.createTransport({
-    host: process.env.SMTP_HOST || 'smtp.sendgrid.net',
-    port: 587,
-    secure: false,
-    auth: {
-      user: process.env.SMTP_USER || 'apikey',
-      pass: process.env.SENDGRID_API_KEY
-    }
+    host: smtpHost,
+    port: smtpPort,
+    secure: process.env.SMTP_SECURE === 'true',
+    ...(smtpUser && smtpPass ? { auth: { user: smtpUser, pass: smtpPass } } : {})
   });
 
   // Verify connection
@@ -76,13 +88,12 @@ async function testEmail() {
               <h1>🎉 Email Test Successful!</h1>
             </div>
             <div class="content">
-              <p class="success">✅ Your SendGrid email service is working correctly!</p>
+              <p class="success">✅ Your SMTP email service is working correctly!</p>
               <p>This test email confirms that:</p>
               <ul>
-                <li>SendGrid API key is valid</li>
-                <li>SMTP connection is working</li>
-                <li>From email (${process.env.FROM_EMAIL}) is verified</li>
-                <li>Email delivery is functional</li>
+                <li>The SMTP connection is working</li>
+                <li>The sender is set to ${process.env.FROM_EMAIL}</li>
+                <li>The SMTP server accepted the test message</li>
               </ul>
               <p>You can now use the registration system with confidence.</p>
               <hr>
@@ -95,13 +106,12 @@ async function testEmail() {
       text: `
         ✅ Email Test Successful!
 
-        Your SendGrid email service is working correctly!
+        Your SMTP email service is working correctly!
 
         This confirms:
-        - SendGrid API key is valid
-        - SMTP connection is working
-        - From email (${process.env.FROM_EMAIL}) is verified
-        - Email delivery is functional
+        - The SMTP connection is working
+        - The sender is set to ${process.env.FROM_EMAIL}
+        - The SMTP server accepted the test message
 
         Test conducted at: ${new Date().toISOString()}
       `
@@ -119,10 +129,9 @@ async function testEmail() {
     console.error('- Response:', error.response);
     console.error('- Command:', error.command);
     console.error('\nCommon issues:');
-    console.error('1. FROM_EMAIL not verified in SendGrid');
-    console.error('2. SendGrid API key is invalid or expired');
-    console.error('3. Domain not authenticated in SendGrid');
-    console.error('4. SendGrid account suspended or limited');
+    console.error('1. Check that the SMTP host and port are reachable');
+    console.error('2. Check SMTP_USER and SMTP_PASS if authentication is required');
+    console.error('3. Check that SMTP_SECURE matches the server configuration');
     process.exit(1);
   }
 }

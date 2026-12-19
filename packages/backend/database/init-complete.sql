@@ -29,7 +29,7 @@ CREATE TABLE IF NOT EXISTS users (
     -- Personal information
     first_name VARCHAR(100),
     last_name VARCHAR(100),
-    profile_image VARCHAR(500),
+    profile_image TEXT,
 
     -- Security
     two_fa_enabled BOOLEAN DEFAULT FALSE,
@@ -48,16 +48,22 @@ CREATE TABLE IF NOT EXISTS users (
     updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
 );
 
+ALTER TABLE users
+    ALTER COLUMN profile_image TYPE TEXT;
+
 -- Sessions table
 CREATE TABLE IF NOT EXISTS sessions (
     id UUID PRIMARY KEY DEFAULT uuid_generate_v4(),
     user_id UUID NOT NULL REFERENCES users(id) ON DELETE CASCADE,
-    token VARCHAR(255) UNIQUE NOT NULL,
+    token TEXT UNIQUE NOT NULL,
     ip_address INET,
     user_agent TEXT,
     expires_at TIMESTAMP NOT NULL,
     created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
 );
+
+ALTER TABLE sessions
+    ALTER COLUMN token TYPE TEXT;
 
 -- Pending users table (for registration workflow)
 CREATE TABLE IF NOT EXISTS pending_users (
@@ -70,9 +76,12 @@ CREATE TABLE IF NOT EXISTS pending_users (
     verification_code VARCHAR(10) NOT NULL,
     verification_expires_at TIMESTAMP NOT NULL,
     attempts INTEGER DEFAULT 0,
+    invite_code VARCHAR(20),
     created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
     updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
 );
+
+ALTER TABLE pending_users ADD COLUMN IF NOT EXISTS invite_code VARCHAR(20);
 
 -- Invite codes table (for gated registration)
 CREATE TABLE IF NOT EXISTS invite_codes (
@@ -103,6 +112,19 @@ CREATE TABLE IF NOT EXISTS wallets (
     created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
     updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
     UNIQUE(user_id, currency)
+);
+
+-- Cold wallet sweep/rebalance operations table
+CREATE TABLE IF NOT EXISTS cold_wallet_operations (
+    id SERIAL PRIMARY KEY,
+    type VARCHAR(20) NOT NULL CHECK (type IN ('sweep', 'rebalance')),
+    currency VARCHAR(10) NOT NULL,
+    amount DECIMAL(20, 8) NOT NULL,
+    to_address VARCHAR(255),
+    status VARCHAR(20) DEFAULT 'pending',
+    tx_hash VARCHAR(255),
+    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+    completed_at TIMESTAMP
 );
 
 -- Deposit addresses table (HD wallet derived addresses)

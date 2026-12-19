@@ -136,9 +136,8 @@ class InviteCodeController {
         });
       }
 
-      // This is a simplified check - just verifies the transaction
-      // without generating a code
-      const verification = await EthereumService.verifyPaymentTransaction(txHash, 'check-only');
+      // Check transaction without marking it as used
+      const verification = await EthereumService.verifyPaymentTransaction(txHash, 'check-only', { markAsUsed: false });
 
       res.json({
         success: true,

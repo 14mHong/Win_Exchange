@@ -1,33 +1,38 @@
 <template>
-  <div class="min-h-screen bg-gradient-to-br from-green-50 to-emerald-100 dark:from-gray-900 dark:to-gray-800">
+  <div class="min-h-screen bg-gradient-to-br from-green-50 via-white to-emerald-100 dark:from-gray-900 dark:via-gray-900 dark:to-gray-800">
     <!-- Hero Section -->
-    <section class="relative overflow-hidden">
-      <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-12 lg:py-20">
+    <section class="relative isolate overflow-hidden">
+      <div class="absolute -top-32 left-1/2 -z-10 h-96 w-96 -translate-x-1/2 rounded-full bg-emerald-300/30 blur-3xl dark:bg-emerald-500/10" />
+      <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-16 lg:py-28">
         <div class="text-center">
-          <h1 class="text-4xl sm:text-5xl lg:text-6xl font-bold text-gray-900 dark:text-white mb-6">
+          <div class="inline-flex items-center gap-2 rounded-full border border-green-200 bg-white/70 px-4 py-2 text-sm font-semibold text-green-700 shadow-sm dark:border-green-900 dark:bg-gray-800/70 dark:text-green-300">
+            <span class="h-2 w-2 rounded-full bg-green-500" />
+            A smarter way to trade
+          </div>
+          <h1 class="mt-6 text-4xl sm:text-5xl lg:text-6xl font-bold tracking-tight text-gray-900 dark:text-white mb-6">
             Trade Crypto with
             <span class="text-green-600 dark:text-green-400">Confidence</span>
           </h1>
-          <p class="text-xl text-gray-600 dark:text-gray-300 mb-8 max-w-3xl mx-auto">
+          <p class="text-lg sm:text-xl leading-8 text-gray-600 dark:text-gray-300 mb-8 max-w-3xl mx-auto">
             Professional cryptocurrency exchange with advanced trading tools, 
             secure wallet management, and real-time market data.
           </p>
           <div class="flex flex-col sm:flex-row gap-4 justify-center">
             <router-link
               to="/get-invite-code"
-              class="bg-gradient-to-r from-green-600 to-emerald-600 hover:from-green-700 hover:to-emerald-700 text-white px-8 py-3 rounded-lg font-semibold transition-all shadow-lg hover:shadow-xl"
+              class="bg-gradient-to-r from-green-600 to-emerald-600 hover:from-green-700 hover:to-emerald-700 text-white px-8 py-3 rounded-xl font-semibold transition-all shadow-lg hover:shadow-xl"
             >
               🎟️ Get Invite Code
             </router-link>
             <router-link
               to="/register"
-              class="bg-green-600 hover:bg-green-700 text-white px-8 py-3 rounded-lg font-semibold transition-colors"
+              class="bg-green-600 hover:bg-green-700 text-white px-8 py-3 rounded-xl font-semibold transition-colors shadow-sm"
             >
               Get Started
             </router-link>
             <router-link
               to="/login"
-              class="border border-green-600 text-green-600 hover:bg-green-50 dark:hover:bg-green-900/20 px-8 py-3 rounded-lg font-semibold transition-colors"
+              class="border border-green-600 text-green-600 hover:bg-green-50 dark:hover:bg-green-900/20 px-8 py-3 rounded-xl font-semibold transition-colors"
             >
               Sign In
             </router-link>

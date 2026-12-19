@@ -1,4 +1,4 @@
-FROM node:18-alpine AS build-stage
+FROM node:24-alpine AS build-stage
 
 WORKDIR /app
 
@@ -10,6 +10,12 @@ RUN npm install
 
 # Copy source code
 COPY . .
+
+# Build-time API/WS URLs (empty defaults work with nginx reverse proxy)
+ARG VITE_API_URL=""
+ARG VITE_WS_URL=""
+ENV VITE_API_URL=$VITE_API_URL
+ENV VITE_WS_URL=$VITE_WS_URL
 
 # Build the application
 RUN npm run build

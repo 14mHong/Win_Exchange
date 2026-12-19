@@ -11,7 +11,8 @@ const EventEmitter = require('events');
 class TradingEngine extends EventEmitter {
   constructor() {
     super();
-    this.isProcessing = new Map(); // Track processing status per trading pair
+    this.processingQueues = new Map(); // Serialize matching per trading pair
+    this.orderLockedQuote = new Map(); // Track locked quote amounts (including fees/buffers) for buy orders
     this.orderBooks = new Map(); // In-memory order books for performance
   }
 
@@ -41,7 +42,7 @@ class TradingEngine extends EventEmitter {
       });
 
       // Check and lock user funds
-      await this.checkAndLockFunds(userId, tradingPair, side, quantity, price, order_type);
+      const lockedAmount = await this.checkAndLockFunds(userId, tradingPair, side, quantity, price, order_type);
 
       // Create order
       const order = await Order.create({
@@ -53,6 +54,10 @@ class TradingEngine extends EventEmitter {
         quantity,
         time_in_force
       });
+
+      if (side === 'buy' && lockedAmount > 0) {
+        this.orderLockedQuote.set(order.id, lockedAmount);
+      }
 
       logger.logUserAction(userId, 'ORDER_PLACED', {
         orderId: order.id,
@@ -159,19 +164,20 @@ class TradingEngine extends EventEmitter {
   // Check and lock user funds
   async checkAndLockFunds(userId, tradingPair, side, quantity, price, order_type) {
     if (side === 'buy') {
-      // For buy orders, need quote currency
+      // For buy orders, need quote currency (including taker fee)
       const quoteWallet = await WalletService.getUserWallet(userId, tradingPair.quote_currency);
-      
+      const fees = tradingPair.getTradingFees();
+
       let requiredAmount;
       if (order_type === 'market') {
-        // For market orders, estimate based on current market price
+        // For market orders, estimate based on current market price with 10% buffer + taker fee
         const orderBook = await Order.getOrderBook(tradingPair.id, 1);
         if (orderBook.asks.length === 0) {
           throw new Error('No asks available for market buy order');
         }
-        requiredAmount = quantity * orderBook.asks[0].price * 1.1; // 10% buffer for market orders
+        requiredAmount = quantity * orderBook.asks[0].price * 1.1 * (1 + fees.taker_fee);
       } else {
-        requiredAmount = quantity * price;
+        requiredAmount = quantity * price * (1 + fees.taker_fee);
       }
 
       if (!quoteWallet.canLock(requiredAmount)) {
@@ -179,15 +185,17 @@ class TradingEngine extends EventEmitter {
       }
 
       await quoteWallet.lockBalance(requiredAmount);
+      return requiredAmount;
     } else {
       // For sell orders, need base currency
       const baseWallet = await WalletService.getUserWallet(userId, tradingPair.base_currency);
-      
+
       if (!baseWallet.canLock(quantity)) {
         throw new Error(`Insufficient ${tradingPair.base_currency} balance`);
       }
 
       await baseWallet.lockBalance(quantity);
+      return quantity;
     }
   }
 
@@ -195,7 +203,14 @@ class TradingEngine extends EventEmitter {
   async releaseFunds(userId, tradingPair, order) {
     if (order.isBuy()) {
       const quoteWallet = await WalletService.getUserWallet(userId, tradingPair.quote_currency);
-      const lockedAmount = order.remaining_quantity * (order.price || 0);
+      let lockedAmount;
+      if (this.orderLockedQuote.has(order.id)) {
+        lockedAmount = Math.min(this.orderLockedQuote.get(order.id), quoteWallet.locked_balance);
+        this.orderLockedQuote.delete(order.id);
+      } else {
+        const fees = tradingPair.getTradingFees();
+        lockedAmount = order.remaining_quantity * (order.price || 0) * (1 + fees.taker_fee);
+      }
       if (lockedAmount > 0) {
         await quoteWallet.unlockBalance(lockedAmount);
       }
@@ -207,45 +222,45 @@ class TradingEngine extends EventEmitter {
     }
   }
 
-  // Process order matching
+  // Process order matching (serialized per trading pair so concurrent orders are never skipped)
   async processOrderMatching(newOrder, tradingPair) {
     const tradingPairId = tradingPair.id;
-    
-    // Prevent concurrent processing for the same trading pair
-    if (this.isProcessing.get(tradingPairId)) {
-      return;
+    const previous = this.processingQueues.get(tradingPairId) || Promise.resolve();
+
+    const current = previous
+      .catch(() => {}) // Don't let an earlier error block subsequent orders
+      .then(() => this._runMatching(newOrder, tradingPair));
+
+    this.processingQueues.set(tradingPairId, current);
+    return current;
+  }
+
+  async _runMatching(newOrder, tradingPair) {
+    const tradingPairId = tradingPair.id;
+
+    // Get opposite side orders
+    const oppositeSide = newOrder.isBuy() ? 'sell' : 'buy';
+    const matchingOrders = await Order.findOpenOrders(tradingPairId, oppositeSide);
+
+    // Process matches
+    for (const matchingOrder of matchingOrders) {
+      if (!newOrder.isOpen() || !matchingOrder.isOpen()) {
+        continue;
+      }
+
+      if (newOrder.canMatch(matchingOrder)) {
+        await this.executeMatch(newOrder, matchingOrder, tradingPair);
+      }
+
+      // Stop if the new order is fully filled
+      if (newOrder.isCompleted()) {
+        break;
+      }
     }
 
-    this.isProcessing.set(tradingPairId, true);
-
-    try {
-      // Get opposite side orders
-      const oppositeSide = newOrder.isBuy() ? 'sell' : 'buy';
-      const matchingOrders = await Order.findOpenOrders(tradingPairId, oppositeSide);
-
-      // Process matches
-      for (const matchingOrder of matchingOrders) {
-        if (!newOrder.isOpen() || !matchingOrder.isOpen()) {
-          continue;
-        }
-
-        if (newOrder.canMatch(matchingOrder)) {
-          await this.executeMatch(newOrder, matchingOrder, tradingPair);
-        }
-
-        // Stop if the new order is fully filled
-        if (newOrder.isCompleted()) {
-          break;
-        }
-      }
-
-      // Handle market order that couldn't be fully filled
-      if (newOrder.isMarketOrder() && newOrder.isOpen()) {
-        await this.handleUnfilledMarketOrder(newOrder, tradingPair);
-      }
-
-    } finally {
-      this.isProcessing.set(tradingPairId, false);
+    // Handle market order that couldn't be fully filled
+    if (newOrder.isMarketOrder() && newOrder.isOpen()) {
+      await this.handleUnfilledMarketOrder(newOrder, tradingPair);
     }
   }
 
@@ -274,15 +289,16 @@ class TradingEngine extends EventEmitter {
           price: matchPrice,
           quantity: matchQuantity,
           buyer_fee: buyerFee,
-          seller_fee: sellerFee
+          seller_fee: sellerFee,
+          client
         });
 
         // Update orders
-        await buyOrder.updateFill(matchQuantity, matchPrice);
-        await sellOrder.updateFill(matchQuantity, matchPrice);
+        await buyOrder.updateFill(matchQuantity, matchPrice, client);
+        await sellOrder.updateFill(matchQuantity, matchPrice, client);
 
         // Process wallet updates
-        await this.processTradeSettlement(trade, tradingPair, buyOrder, sellOrder);
+        await this.processTradeSettlement(trade, tradingPair, buyOrder, sellOrder, client);
 
         // Log trade execution
         logger.logTradeExecution({
@@ -311,7 +327,7 @@ class TradingEngine extends EventEmitter {
   }
 
   // Process trade settlement (update wallets)
-  async processTradeSettlement(trade, tradingPair, buyOrder, sellOrder) {
+  async processTradeSettlement(trade, tradingPair, buyOrder, sellOrder, client = null) {
     // Get wallets
     const buyerBaseWallet = await WalletService.getUserWallet(buyOrder.user_id, tradingPair.base_currency);
     const buyerQuoteWallet = await WalletService.getUserWallet(buyOrder.user_id, tradingPair.quote_currency);
@@ -319,14 +335,28 @@ class TradingEngine extends EventEmitter {
     const sellerQuoteWallet = await WalletService.getUserWallet(sellOrder.user_id, tradingPair.quote_currency);
 
     const tradeValue = trade.price * trade.quantity;
+    const buyerSpend = tradeValue + trade.buyer_fee;
 
     // Buyer: Give quote currency, receive base currency
-    await buyerQuoteWallet.releaseLockedBalance(tradeValue + trade.buyer_fee);
-    await buyerBaseWallet.updateBalance(trade.quantity);
+    await buyerQuoteWallet.releaseLockedBalance(buyerSpend, client);
+    await buyerBaseWallet.updateBalance(trade.quantity, 'available', client);
+
+    // Track remaining locked quote for buy order and unlock any unused buffer when filled
+    if (this.orderLockedQuote.has(buyOrder.id)) {
+      const remainingLocked = Math.max(0, this.orderLockedQuote.get(buyOrder.id) - buyerSpend);
+      if (buyOrder.isCompleted()) {
+        if (remainingLocked > 0) {
+          await buyerQuoteWallet.unlockBalance(remainingLocked, client);
+        }
+        this.orderLockedQuote.delete(buyOrder.id);
+      } else {
+        this.orderLockedQuote.set(buyOrder.id, remainingLocked);
+      }
+    }
 
     // Seller: Give base currency, receive quote currency
-    await sellerBaseWallet.releaseLockedBalance(trade.quantity);
-    await sellerQuoteWallet.updateBalance(tradeValue - trade.seller_fee);
+    await sellerBaseWallet.releaseLockedBalance(trade.quantity, client);
+    await sellerQuoteWallet.updateBalance(tradeValue - trade.seller_fee, 'available', client);
 
     // Create transaction records
     await Transaction.create({
@@ -336,7 +366,8 @@ class TradingEngine extends EventEmitter {
       currency: tradingPair.base_currency,
       amount: trade.quantity,
       status: 'completed',
-      notes: `Trade execution - Buy ${tradingPair.symbol}`
+      notes: `Trade execution - Buy ${tradingPair.symbol}`,
+      client
     });
 
     await Transaction.create({
@@ -344,9 +375,10 @@ class TradingEngine extends EventEmitter {
       wallet_id: buyerQuoteWallet.id,
       type: 'trade_sell',
       currency: tradingPair.quote_currency,
-      amount: -(tradeValue + trade.buyer_fee),
+      amount: -buyerSpend,
       status: 'completed',
-      notes: `Trade execution - Buy ${tradingPair.symbol}`
+      notes: `Trade execution - Buy ${tradingPair.symbol}`,
+      client
     });
 
     await Transaction.create({
@@ -356,7 +388,8 @@ class TradingEngine extends EventEmitter {
       currency: tradingPair.base_currency,
       amount: -trade.quantity,
       status: 'completed',
-      notes: `Trade execution - Sell ${tradingPair.symbol}`
+      notes: `Trade execution - Sell ${tradingPair.symbol}`,
+      client
     });
 
     await Transaction.create({
@@ -366,7 +399,8 @@ class TradingEngine extends EventEmitter {
       currency: tradingPair.quote_currency,
       amount: tradeValue - trade.seller_fee,
       status: 'completed',
-      notes: `Trade execution - Sell ${tradingPair.symbol}`
+      notes: `Trade execution - Sell ${tradingPair.symbol}`,
+      client
     });
 
     // Record fees
@@ -378,7 +412,8 @@ class TradingEngine extends EventEmitter {
         currency: tradingPair.quote_currency,
         amount: -trade.buyer_fee,
         status: 'completed',
-        notes: `Trading fee - ${tradingPair.symbol}`
+        notes: `Trading fee - ${tradingPair.symbol}`,
+        client
       });
     }
 
@@ -390,7 +425,8 @@ class TradingEngine extends EventEmitter {
         currency: tradingPair.quote_currency,
         amount: -trade.seller_fee,
         status: 'completed',
-        notes: `Trading fee - ${tradingPair.symbol}`
+        notes: `Trading fee - ${tradingPair.symbol}`,
+        client
       });
     }
   }

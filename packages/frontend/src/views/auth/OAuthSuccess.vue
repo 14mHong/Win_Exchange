@@ -49,7 +49,10 @@ export default {
         router.push('/dashboard')
       } catch (error) {
         console.error('OAuth success error:', error)
-        router.push('/login')
+        router.replace({
+          path: '/login',
+          query: { error: error.message || 'Google sign-in could not be completed' }
+        })
       }
     })
 

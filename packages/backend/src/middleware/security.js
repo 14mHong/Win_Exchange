@@ -7,11 +7,16 @@ const logger = require('../config/logger');
 // CORS configuration
 const corsOptions = {
   origin: function (origin, callback) {
+    const extraOrigins = process.env.CORS_ORIGINS
+      ? process.env.CORS_ORIGINS.split(',').map(o => o.trim()).filter(Boolean)
+      : [];
+
     const allowedOrigins = [
-      'http://localhost:5173', // Vite dev server
-      'http://localhost:3000', // Alternative dev server
-      'https://your-domain.com', // Production domain
-      process.env.FRONTEND_URL
+      ...(process.env.NODE_ENV !== 'production'
+        ? ['http://localhost', 'http://localhost:5173', 'http://localhost:3000']
+        : []),
+      process.env.FRONTEND_URL,
+      ...extraOrigins
     ].filter(Boolean);
 
     if (!origin || allowedOrigins.includes(origin)) {

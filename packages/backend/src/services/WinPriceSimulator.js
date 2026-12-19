@@ -18,6 +18,7 @@ class WinPriceSimulator {
   constructor() {
     this.isRunning = false;
     this.intervals = {};
+    this.randomTradeTimeout = null;
     this.currentMinuteCandle = null;
 
     // Timeframes to generate
@@ -79,6 +80,10 @@ class WinPriceSimulator {
 
     Object.values(this.intervals).forEach(interval => clearInterval(interval));
     this.intervals = {};
+    if (this.randomTradeTimeout) {
+      clearTimeout(this.randomTradeTimeout);
+      this.randomTradeTimeout = null;
+    }
     this.isRunning = false;
 
     logger.info('WIN Price Simulator stopped');
@@ -291,7 +296,7 @@ class WinPriceSimulator {
         const config = await WinToken.getConfig();
         if (!config || !config.simulation_enabled) {
           // Schedule next trade
-          setTimeout(generateTrade, this.randomBetween(minDelay, maxDelay));
+          this.randomTradeTimeout = setTimeout(generateTrade, this.randomBetween(minDelay, maxDelay));
           return;
         }
 
@@ -326,11 +331,13 @@ class WinPriceSimulator {
       }
 
       // Schedule next trade
-      setTimeout(generateTrade, this.randomBetween(minDelay, maxDelay));
+      if (this.isRunning) {
+        this.randomTradeTimeout = setTimeout(generateTrade, this.randomBetween(minDelay, maxDelay));
+      }
     };
 
     // Start generating trades
-    setTimeout(generateTrade, this.randomBetween(minDelay, maxDelay));
+    this.randomTradeTimeout = setTimeout(generateTrade, this.randomBetween(minDelay, maxDelay));
   }
 
   /**

@@ -20,6 +20,7 @@ const OAuthSuccess = () => import('@/views/auth/OAuthSuccess.vue')
 
 // Public pages
 const LandingPage = () => import('@/views/LandingPage.vue')
+const AboutPage = () => import('@/views/AboutPage.vue')
 const GetInviteCode = () => import('@/views/GetInviteCode.vue')
 
 // App pages
@@ -48,7 +49,18 @@ const routes = [
     name: 'Home',
     component: LandingPage,
     meta: {
+      publicPage: true,
       title: 'Win Exchange - Professional Cryptocurrency Trading'
+    }
+  },
+
+  {
+    path: '/about',
+    name: 'About',
+    component: AboutPage,
+    meta: {
+      publicPage: true,
+      title: 'About WIN - Win Exchange'
     }
   },
 
@@ -320,6 +332,12 @@ const router = createRouter({
   scrollBehavior(to, from, savedPosition) {
     if (savedPosition) {
       return savedPosition
+    } else if (to.hash) {
+      return {
+        el: to.hash,
+        top: 80,
+        behavior: 'smooth'
+      }
     } else {
       return { top: 0 }
     }

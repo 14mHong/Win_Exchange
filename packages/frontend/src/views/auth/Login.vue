@@ -177,10 +177,11 @@
 
 <script setup>
 import { ref } from 'vue'
-import { useRouter } from 'vue-router'
+import { useRoute, useRouter } from 'vue-router'
 import { useAuthStore } from '@/stores/auth'
 import authService from '@/services/authService'
 
+const route = useRoute()
 const router = useRouter()
 const authStore = useAuthStore()
 
@@ -197,6 +198,10 @@ const errorMessage = ref('')
 const loading = ref(false)
 const showPassword = ref(false)
 const requires2FA = ref(false)
+
+if (typeof route.query.error === 'string') {
+  errorMessage.value = route.query.error
+}
 
 const validateEmail = (emailValue) => {
   const emailRegex = /^[^\s@]+@[^\s@]+\.[^\s@]+$/

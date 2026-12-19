@@ -54,6 +54,8 @@
           <!-- Theme toggle -->
           <button
             class="p-2 text-gray-500 hover:text-gray-700 dark:text-gray-400 dark:hover:text-gray-200"
+            aria-label="Toggle color theme"
+            :aria-pressed="isDark"
             @click="toggleTheme"
           >
             <SunIcon
@@ -132,6 +134,8 @@
           <!-- Mobile menu button -->
           <button
             class="md:hidden p-2 text-gray-500 hover:text-gray-700 dark:text-gray-400 dark:hover:text-gray-200"
+            :aria-label="showMobileMenu ? 'Close menu' : 'Open menu'"
+            :aria-expanded="showMobileMenu"
             @click="showMobileMenu = !showMobileMenu"
           >
             <Bars3Icon

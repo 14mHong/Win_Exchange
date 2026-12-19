@@ -52,7 +52,7 @@ export default {
 
     // Computed properties
     const isPublicPage = computed(() => {
-      return route.path === '/'
+      return route.meta.publicPage === true
     })
 
     const isAuthPage = computed(() => {

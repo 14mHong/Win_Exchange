@@ -1,3 +1,5 @@
+require('dotenv').config({ path: require('path').resolve(__dirname, '../../../.env') });
+
 // Debug logging before anything else
 console.log('========================================');
 console.log('Starting Win Exchange Backend...');
@@ -257,20 +259,18 @@ const gracefulShutdown = () => {
   winPriceSimulator.stop();
   logger.info('WIN price simulator stopped');
 
-  server.close(() => {
+  server.close(async () => {
     logger.info('HTTP server closed');
-    
+
     try {
       // Close database connections
-      require('./config/database').pool.end(() => {
-        logger.info('Database connections closed');
-      });
-      
+      await require('./config/database').pool.end();
+      logger.info('Database connections closed');
+
       // Close Redis connection
-      require('./config/redis').client.quit(() => {
-        logger.info('Redis connection closed');
-        process.exit(0);
-      });
+      await require('./config/redis').client.quit();
+      logger.info('Redis connection closed');
+      process.exit(0);
     } catch (error) {
       logger.error('Error during graceful shutdown:', error);
       process.exit(1);
@@ -303,13 +303,17 @@ process.on('unhandledRejection', (reason, promise) => {
 const startServer = async () => {
   try {
     // Dynamically import database and redis to avoid test issues
-    const { testConnection } = require('./config/database');
+    const { testConnection, ensureSchema } = require('./config/database');
     const { connectRedis } = require('./config/redis');
     
     // Test database connection
     const dbConnected = await testConnection();
     if (!dbConnected) {
       throw new Error('Database connection failed');
+    }
+
+    if (process.env.AUTO_MIGRATE !== 'false') {
+      await ensureSchema();
     }
     
     // Connect to Redis

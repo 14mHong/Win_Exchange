@@ -35,9 +35,11 @@ class Transaction {
     to_address = null,
     confirmations = 0,
     external_id = null,
-    notes = null
+    notes = null,
+    client = null
   }) {
     const id = uuidv4();
+    const execQuery = client ? client.query.bind(client) : query;
 
     const queryText = `
       INSERT INTO transactions (
@@ -49,7 +51,7 @@ class Transaction {
       RETURNING *
     `;
 
-    const result = await query(queryText, [
+    const result = await execQuery(queryText, [
       id, user_id, wallet_id, type, currency, amount, fee,
       status, tx_hash, block_number,
       confirmations, external_id, notes

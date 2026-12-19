@@ -52,7 +52,9 @@ export const useWebSocketStore = defineStore('websocket', () => {
     isConnecting.value = true
 
     try {
-      const wsUrl = import.meta.env.VITE_WS_URL || 'ws://localhost:3000'
+      const wsUrl = import.meta.env.VITE_WS_URL === ''
+        ? window.location.origin
+        : (import.meta.env.VITE_WS_URL || 'ws://localhost:3000')
       
       socket.value = io(wsUrl, {
         transports: ['websocket', 'polling'],

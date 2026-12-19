@@ -19,18 +19,25 @@
 
         <!-- Navigation -->
         <nav class="hidden md:flex items-center space-x-8">
-          <a 
-            href="#markets" 
+          <router-link
+            to="/#markets"
             class="text-gray-600 dark:text-gray-300 hover:text-green-600 dark:hover:text-green-400 font-medium transition-colors"
           >
             Markets
-          </a>
-          <a 
-            href="#features" 
+          </router-link>
+          <router-link
+            to="/#features"
             class="text-gray-600 dark:text-gray-300 hover:text-green-600 dark:hover:text-green-400 font-medium transition-colors"
           >
             Features
-          </a>
+          </router-link>
+          <router-link
+            to="/about"
+            class="text-gray-600 dark:text-gray-300 hover:text-green-600 dark:hover:text-green-400 font-medium transition-colors"
+            active-class="text-green-600 dark:text-green-400"
+          >
+            About
+          </router-link>
           <button 
             class="text-gray-600 dark:text-gray-300 hover:text-green-600 dark:hover:text-green-400 font-medium transition-colors"
             @click="openTradingWithAuth"
@@ -51,6 +58,8 @@
           <button
             class="p-2 rounded-lg bg-gray-100 dark:bg-gray-800 text-gray-600 dark:text-gray-300 hover:bg-gray-200 dark:hover:bg-gray-700 transition-colors"
             :title="themeStore.isDark ? 'Switch to light mode' : 'Switch to dark mode'"
+            aria-label="Toggle color theme"
+            :aria-pressed="themeStore.isDark"
             @click="toggleTheme"
           >
             <svg
@@ -99,6 +108,8 @@
           <!-- Mobile menu button -->
           <button
             class="md:hidden p-2 rounded-lg text-gray-600 dark:text-gray-300 hover:bg-gray-100 dark:hover:bg-gray-800"
+            :aria-label="mobileMenuOpen ? 'Close menu' : 'Open menu'"
+            :aria-expanded="mobileMenuOpen"
             @click="mobileMenuOpen = !mobileMenuOpen"
           >
             <svg
@@ -124,20 +135,28 @@
         class="md:hidden py-4 border-t border-gray-200 dark:border-gray-700"
       >
         <div class="flex flex-col space-y-4">
-          <a 
-            href="#markets" 
+          <router-link
+            to="/#markets"
             class="text-gray-600 dark:text-gray-300 hover:text-green-600 dark:hover:text-green-400 font-medium transition-colors"
             @click="mobileMenuOpen = false"
           >
             Markets
-          </a>
-          <a 
-            href="#features" 
+          </router-link>
+          <router-link
+            to="/#features"
             class="text-gray-600 dark:text-gray-300 hover:text-green-600 dark:hover:text-green-400 font-medium transition-colors"
             @click="mobileMenuOpen = false"
           >
             Features
-          </a>
+          </router-link>
+          <router-link
+            to="/about"
+            class="text-gray-600 dark:text-gray-300 hover:text-green-600 dark:hover:text-green-400 font-medium transition-colors"
+            active-class="text-green-600 dark:text-green-400"
+            @click="mobileMenuOpen = false"
+          >
+            About
+          </router-link>
           <button 
             class="text-left text-gray-600 dark:text-gray-300 hover:text-green-600 dark:hover:text-green-400 font-medium transition-colors"
             @click="openTradingWithAuth"

@@ -178,7 +178,8 @@ class Order {
     return orderBook;
   }
 
-  async updateFill(filled_quantity, filled_price = null) {
+  async updateFill(filled_quantity, filled_price = null, client = null) {
+    const execQuery = client ? client.query.bind(client) : query;
     const new_filled_quantity = this.filled_quantity + filled_quantity;
     const new_remaining_quantity = this.quantity - new_filled_quantity;
     
@@ -201,7 +202,7 @@ class Order {
       RETURNING *
     `;
     
-    const result = await query(queryText, [
+    const result = await execQuery(queryText, [
       new_filled_quantity,
       new_remaining_quantity,
       status,
