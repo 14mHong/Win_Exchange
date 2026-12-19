@@ -52,6 +52,7 @@ services:
     environment:
       NODE_ENV: production
       PORT: "3000"
+      DB_SSL: "false"
       BACKEND_URL: ${BACKEND_URL:?Set BACKEND_URL in .env}
       FRONTEND_URL: ${FRONTEND_URL:?Set FRONTEND_URL in .env}
       DATABASE_URL: postgresql://${POSTGRES_USER:-cex_user}:${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in .env}@postgres:5432/${POSTGRES_DB:-cex_db}
